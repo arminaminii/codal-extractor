@@ -133,6 +133,9 @@ def _codal_get(url, timeout, **kwargs):
         message = ""
         if response.status_code == 200 and "datasource" not in response.text.lower():
             message = re.sub(r"<[^>]*>|\s|\u200c", "", response.text).replace("ي", "ی")
+        if "تأییدکاربر" in message or "تاییدکاربر" in message:
+            _blocked_until = time.monotonic() + _retry_delay(response.headers.get("Retry-After"))
+            raise requests.RequestException("کدال برای ادامهٔ مشاهدهٔ گزارش، تأیید کاربر می‌خواهد. لطفاً گزارش را در سایت کدال بررسی کنید.")
         if response.status_code in (403, 429, 503) or any(
             phrase in message for phrase in (
                 "تعدادگزارشهای", "تعداددرخواستهای", "بیشازحدمجاز", "toomanyrequests"
@@ -1270,7 +1273,7 @@ def parse_financial_report(datasource: dict) -> dict:
                 "rows": [],
             }
             
-            cells = table.get("cells", [])
+            cells = [cell for cell in table.get("cells", []) if cell.get("isVisible") is not False]
             if not cells:
                 sheet_data["tables"].append(table_data)
                 continue
@@ -1651,7 +1654,8 @@ def calculate_financial_ratios(parsed_report: dict) -> dict:
             "label": "بازده حقوق صاحبان سهام (ROE)",
             "formula": "سود خالص ÷ میانگین حقوق صاحبان سهام",
             "period": _safe_divide(net_income_p, average_equity_p),
-            "year": _safe_divide_positive_denominator(net_income_y, equity_y),
+            "year": None,
+            "unavailable_reason": "برای سال قبل مانده ابتدای سال لازم است. بازده دوره نیز با حقوق مالکانه غیرمثبت محاسبه نمی‌شود.",
             "type": "percent",
             "annualized": False,
         },
@@ -1659,7 +1663,8 @@ def calculate_financial_ratios(parsed_report: dict) -> dict:
             "label": "بازده دارایی‌ها (ROA)",
             "formula": "سود خالص ÷ میانگین کل دارایی‌ها",
             "period": _safe_divide(net_income_p, average_assets_p),
-            "year": _safe_divide(net_income_y, total_assets_y),
+            "year": None,
+            "unavailable_reason": "برای محاسبه میانگین دارایی سال قبل، مانده ابتدای آن سال لازم است.",
             "type": "percent",
             "annualized": False,
         },
