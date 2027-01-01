@@ -184,7 +184,7 @@ def _parse_codal_letters(symbol: str, letters_data: list) -> list[dict]:
     return results
 
 
-def fetch_announcements_from_codal(symbol: str) -> list[dict]:
+def fetch_announcements_from_codal(symbol: str, *, max_pages=CODAL_MAX_PAGES) -> list[dict]:
     """
     Fetch ALL announcements from Codal API for a given symbol.
 
@@ -206,7 +206,7 @@ def fetch_announcements_from_codal(symbol: str) -> list[dict]:
     all_results = []
     seen_tracing_nos = set()
 
-    for page in range(1, CODAL_MAX_PAGES + 1):
+    for page in range(1, max_pages + 1):
         params = {
             **DEFAULT_PARAMS,
             "Symbol": symbol,
@@ -222,7 +222,7 @@ def fetch_announcements_from_codal(symbol: str) -> list[dict]:
                 "Codal API response missing 'Letters' for %s page %d. Response: %s",
                 symbol, page, str(data)[:300],
             )
-            break
+            raise requests.RequestException("پاسخ جست‌وجوی کدال معتبر نیست.")
 
         letters = data["Letters"]
         if not letters:
@@ -232,7 +232,10 @@ def fetch_announcements_from_codal(symbol: str) -> list[dict]:
             )
             break
 
-        page_results = _parse_codal_letters(symbol, letters)
+        page_results = _parse_codal_letters(symbol, [
+            item for item in letters
+            if not item.get("Symbol") or _normalize_persian(item["Symbol"]) == symbol
+        ])
 
         # Dedup by TracingNo
         new_count = 0
@@ -332,13 +335,16 @@ def get_or_fetch_announcements(
         )
 
         try:
-            announcements_data = fetch_announcements_from_codal(symbol)
+            announcements_data = fetch_announcements_from_codal(
+                symbol, max_pages=CODAL_MAX_PAGES if force_refresh else 1
+            )
         except requests.RequestException as e:
             logger.error("Error connecting to Codal API: %s", str(e))
             raise
 
         save_announcements_to_db(announcements_data)
-        cache.set(refresh_key, True, 60)
+        if force_refresh:
+            cache.set(refresh_key, True, 60)
 
         return list(
             Announcement.objects.filter(symbol=symbol).order_by("-publish_date")
@@ -578,8 +584,8 @@ def resolve_search_query(query: str) -> str:
         pass
 
     # Search by company name
-    matches = Company.objects.filter(name__icontains=query_clean)[:1]
-    if matches:
+    matches = list(Company.objects.filter(name__icontains=query_clean)[:2])
+    if len(matches) == 1:
         return matches[0].symbol
 
     return query_clean

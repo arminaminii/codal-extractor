@@ -15,6 +15,7 @@ from .services import (
     get_companies_by_sector,
     get_or_fetch_announcements,
     search_companies,
+    resolve_search_query,
 )
 
 logger = logging.getLogger(__name__)
@@ -30,7 +31,7 @@ def home(request):
     # If symbol param present, redirect to reports page
     symbol = request.GET.get("symbol", "").strip()
     if symbol:
-        return redirect("reports", symbol=symbol)
+        return redirect("reports", symbol=resolve_search_query(_normalize_persian(symbol)))
 
     sector = request.GET.get("sector", "").strip()
     sectors = get_all_sectors()
@@ -54,7 +55,7 @@ def reports(request, symbol):
     force_refresh = request.GET.get("refresh", "").strip() == "1"
 
     # Normalize symbol early so template and DB queries all use same value
-    symbol = _normalize_persian(symbol)
+    symbol = resolve_search_query(_normalize_persian(symbol))
     logger.info(
         "Reports view: symbol=%s force_refresh=%s category=%s",
         symbol, force_refresh, category_filter,
@@ -75,6 +76,8 @@ def reports(request, symbol):
         fetch_error = f"خطا در دریافت اطلاعات از کدال: {e}"
         logger.error("Request error fetching announcements for %s: %s", symbol, e)
 
+    if fetch_error:
+        announcements = list(Announcement.objects.filter(symbol=symbol).order_by("-publish_date"))
     logger.info("Reports view: got %d announcements for %s", len(announcements), symbol)
 
     # Get company info from DB (also normalize)
