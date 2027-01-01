@@ -144,24 +144,6 @@
     "sector_icon": ""
   },
   {
-    "symbol": "بانک تجارت",
-    "name": "وتجارت",
-    "sector": "بانکی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "بانک سینا",
-    "name": "وسینا",
-    "sector": "بانکی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "بانک ملت",
-    "name": "وبملت",
-    "sector": "بانکی",
-    "sector_icon": ""
-  },
-  {
     "symbol": "تملت",
     "name": "تامین سرمایه بانک ملت",
     "sector": "بانکی",
@@ -324,12 +306,6 @@
     "sector_icon": ""
   },
   {
-    "symbol": "کابل البرز",
-    "name": "بالبر",
-    "sector": "صنعت دستگاه‌های برقی",
-    "sector_icon": ""
-  },
-  {
     "symbol": "آسیا",
     "name": "بیمه آسیا",
     "sector": "صنعت بیمه",
@@ -392,36 +368,6 @@
   {
     "symbol": "بپردیس",
     "name": "بیمه پردیس",
-    "sector": "صنعت بیمه",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "بیمه آسیا",
-    "name": "آسیا",
-    "sector": "صنعت بیمه",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "بیمه البرز",
-    "name": "البرز",
-    "sector": "صنعت بیمه",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "بیمه دانا",
-    "name": "دانا",
-    "sector": "صنعت بیمه",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "بیمه ما",
-    "name": "ما",
-    "sector": "صنعت بیمه",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "بیمه ملت",
-    "name": "ملت",
     "sector": "صنعت بیمه",
     "sector_icon": ""
   },
@@ -732,38 +678,8 @@
     "sector_icon": ""
   },
   {
-    "symbol": "زامیاد",
-    "name": "خزامیا",
-    "sector": "خودرویی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "سازه پویش",
-    "name": "خپویش",
-    "sector": "خودرویی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "سایپا",
-    "name": "خساپا",
-    "sector": "خودرویی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "سایپا آذین",
-    "name": "خاذین",
-    "sector": "خودرویی",
-    "sector_icon": ""
-  },
-  {
     "symbol": "فنر",
     "name": "پارس فنر",
-    "sector": "خودرویی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "نیرو محرکه",
-    "name": "خمحرکه",
     "sector": "خودرویی",
     "sector_icon": ""
   },
@@ -780,32 +696,8 @@
     "sector_icon": ""
   },
   {
-    "symbol": "پارس خودرو",
-    "name": "خپارس",
-    "sector": "خودرویی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "چرخشگر",
-    "name": "خچرخش",
-    "sector": "خودرویی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "گروه بهمن",
-    "name": "خبهمن",
-    "sector": "خودرویی",
-    "sector_icon": ""
-  },
-  {
     "symbol": "البرزدارو",
     "name": "دالبر",
-    "sector": "دارویی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "ایران دارو",
-    "name": "دیران",
     "sector": "دارویی",
     "sector_icon": ""
   },
@@ -1074,12 +966,6 @@
     "sector_icon": ""
   },
   {
-    "symbol": "سبحان دارو",
-    "name": "دسبحان",
-    "sector": "دارویی",
-    "sector_icon": ""
-  },
-  {
     "symbol": "شتهران",
     "name": "داروسازی تهران شیمی",
     "sector": "دارویی",
@@ -1112,12 +998,6 @@
   {
     "symbol": "وپخش",
     "name": "داروپخش (هلدینگ)",
-    "sector": "دارویی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "پارس دارو",
-    "name": "دپارس",
     "sector": "دارویی",
     "sector_icon": ""
   },
@@ -1220,24 +1100,6 @@
   {
     "symbol": "نوری",
     "name": "سفال نور",
-    "sector": "کانی‌های غیر فلزی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "کاشی الوند",
-    "name": "کلوند",
-    "sector": "کانی‌های غیر فلزی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "کاشی سعدی",
-    "name": "کسعدی",
-    "sector": "کانی‌های غیر فلزی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "کاشی پارس",
-    "name": "کپارس",
     "sector": "کانی‌های غیر فلزی",
     "sector_icon": ""
   },
@@ -1500,48 +1362,6 @@
     "sector_icon": ""
   },
   {
-    "symbol": "سیمان خاش",
-    "name": "سخاش",
-    "sector": "سیمانی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "سیمان خزر",
-    "name": "سخزر",
-    "sector": "سیمانی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "سیمان شرق",
-    "name": "سشرق",
-    "sector": "سیمانی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "سیمان شمال",
-    "name": "سشمال",
-    "sector": "سیمانی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "سیمان غرب",
-    "name": "سغرب",
-    "sector": "سیمانی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "سیمان فارس",
-    "name": "سفار",
-    "sector": "سیمانی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "سیمان قائن",
-    "name": "سقاین",
-    "sector": "سیمانی",
-    "sector_icon": ""
-  },
-  {
     "symbol": "کفرآور",
     "name": "فرآوردههای سیمان شرق",
     "sector": "سیمانی",
@@ -1748,12 +1568,6 @@
   {
     "symbol": "پاکشو",
     "name": "پاکشو",
-    "sector": "محصولات شیمیایی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "کربن ایران",
-    "name": "شکربن",
     "sector": "محصولات شیمیایی",
     "sector_icon": ""
   },
@@ -2664,20 +2478,8 @@
     "sector_icon": ""
   },
   {
-    "symbol": "دشت مرغاب",
-    "name": "غدشت",
-    "sector": "صنعت مواد غذایی",
-    "sector_icon": ""
-  },
-  {
     "symbol": "سالمین",
     "name": "غسالم",
-    "sector": "صنعت مواد غذایی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "شهد ایران",
-    "name": "غشهد",
     "sector": "صنعت مواد غذایی",
     "sector_icon": ""
   },
@@ -2706,20 +2508,8 @@
     "sector_icon": ""
   },
   {
-    "symbol": "لبنیات پاک",
-    "name": "غپاک",
-    "sector": "صنعت مواد غذایی",
-    "sector_icon": ""
-  },
-  {
     "symbol": "نان",
     "name": "صنایع غذایی رضوی",
-    "sector": "صنعت مواد غذایی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "پارس مینو",
-    "name": "غپینو",
     "sector": "صنعت مواد غذایی",
     "sector_icon": ""
   },
@@ -3224,30 +3014,6 @@
   {
     "symbol": "قمرو",
     "name": "قند مرودشت",
-    "sector": "صنعت مواد غذایی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "قند لرستان",
-    "name": "قلرست",
-    "sector": "صنعت مواد غذایی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "قند مرودشت",
-    "name": "قمرو",
-    "sector": "صنعت مواد غذایی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "قند هکمتان",
-    "name": "قهکمت",
-    "sector": "صنعت مواد غذایی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "قنداصفهان",
-    "name": "قصفها",
     "sector": "صنعت مواد غذایی",
     "sector_icon": ""
   },
@@ -3996,26 +3762,8 @@
     "sector_icon": ""
   },
   {
-    "symbol": "سایپا شیشه",
-    "name": "کساپا",
-    "sector": "کانی‌های غیر فلزی",
-    "sector_icon": ""
-  },
-  {
     "symbol": "سیمان آبیک",
     "name": "سابیک",
-    "sector": "کانی‌های غیر فلزی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "شیشه همدان",
-    "name": "کهمدا",
-    "sector": "کانی‌های غیر فلزی",
-    "sector_icon": ""
-  },
-  {
-    "symbol": "شیشه و گاز",
-    "name": "کگاز",
     "sector": "کانی‌های غیر فلزی",
     "sector_icon": ""
   },
