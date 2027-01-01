@@ -5,7 +5,8 @@ import logging
 import re
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from email.utils import parsedate_to_datetime
+from urllib.parse import parse_qs, urlsplit
 from datetime import datetime, timedelta, timezone
 
 import jdatetime
@@ -100,7 +101,47 @@ def _normalize_persian(text: str) -> str:
 # Codal returns max ~20 per page.
 CODAL_PAGE_SIZE = 20
 CODAL_MAX_PAGES = 5  # 5 pages × 20 = 100 most recent announcements
-MAX_RETRIES = 3  # retries on 429 with exponential backoff
+_request_lock = threading.Lock()
+_next_request = 0.0
+_blocked_until = 0.0
+
+
+def _retry_delay(value):
+    if value and value.isdecimal():
+        return max(60, int(value))
+    if value:
+        try:
+            return max(60, parsedate_to_datetime(value).timestamp() - time.time())
+        except (ValueError, OverflowError, OSError):
+            pass
+    return 60
+
+
+def _codal_get(url, timeout, **kwargs):
+    """Share one request budget across searches and reports in this process."""
+    global _next_request, _blocked_until
+    with _request_lock:
+        if time.monotonic() < _blocked_until:
+            raise requests.RequestException("کدال موقتاً دریافت گزارش را محدود کرده است. کمی بعد دوباره تلاش کنید.")
+        time.sleep(max(0, _next_request - time.monotonic()))
+        _next_request = time.monotonic() + 2
+        try:
+            response = requests.get(url, headers=HEADERS, timeout=timeout, **kwargs)
+        except (requests.ConnectionError, requests.Timeout):
+            _blocked_until = time.monotonic() + 15
+            raise
+        message = ""
+        if response.status_code == 200 and "datasource" not in response.text.lower():
+            message = re.sub(r"<[^>]*>|\s|\u200c", "", response.text).replace("ي", "ی")
+        if response.status_code in (403, 429, 503) or any(
+            phrase in message for phrase in (
+                "تعدادگزارشهای", "تعداددرخواستهای", "بیشازحدمجاز", "toomanyrequests"
+            )
+        ):
+            _blocked_until = time.monotonic() + _retry_delay(response.headers.get("Retry-After"))
+            raise requests.RequestException("کدال موقتاً دریافت گزارش را محدود کرده است. کمی بعد دوباره تلاش کنید.")
+        response.raise_for_status()
+        return response
 
 
 def _parse_codal_letters(symbol: str, letters_data: list) -> list[dict]:
@@ -169,30 +210,7 @@ def fetch_announcements_from_codal(symbol: str) -> list[dict]:
             "PageNumber": page,
         }
 
-        # Retry loop for 429 (Too Many Requests)
-        response = None
-        for attempt in range(1, MAX_RETRIES + 1):
-            logger.info(
-                "Fetching Codal API for symbol: %s (page %d, attempt %d)",
-                symbol, page, attempt,
-            )
-            response = requests.get(
-                CODAL_SEARCH_URL,
-                params=params,
-                headers=HEADERS,
-                timeout=timeout,
-            )
-            if response.status_code == 429:
-                wait = 10 * (2 ** (attempt - 1))  # 10s, 20s, 40s
-                logger.warning(
-                    "429 rate-limit for %s page %d. Waiting %ds before retry %d/%d",
-                    symbol, page, wait, attempt, MAX_RETRIES,
-                )
-                time.sleep(wait)
-                continue
-            break
-
-        response.raise_for_status()
+        response = _codal_get(CODAL_SEARCH_URL, timeout, params=params)
 
         data = response.json()
 
@@ -296,7 +314,8 @@ def get_or_fetch_announcements(
     # populate a missing symbol; waiting requests re-check the database.
     with fetch_lock:
         existing = Announcement.objects.filter(symbol=symbol).order_by("-publish_date")
-        if not force_refresh and existing.exists():
+        refresh_key = f"codal-refresh:{symbol}"
+        if existing.exists() and (not force_refresh or cache.get(refresh_key)):
             logger.info(
                 "Records for %s were populated by another request; reusing them.",
                 symbol,
@@ -316,6 +335,7 @@ def get_or_fetch_announcements(
             raise
 
         save_announcements_to_db(announcements_data)
+        cache.set(refresh_key, True, 60)
 
         return list(
             Announcement.objects.filter(symbol=symbol).order_by("-publish_date")
@@ -752,31 +772,10 @@ def _fetch_html(url: str, timeout: int = 30) -> str:
     Raises:
         ConnectionError: خطا در اتصال
     """
-    for attempt in range(MAX_RETRIES):
-        try:
-            logger.info("Fetching: %s (attempt %d)", url[:120], attempt + 1)
-            resp = requests.get(url, headers=HEADERS, timeout=timeout,
-                                allow_redirects=True)
-
-            if resp.status_code == 429:
-                wait = 10 * (2 ** attempt)
-                logger.warning("429 rate-limit. Waiting %ds", wait)
-                time.sleep(wait)
-                continue
-
-            resp.raise_for_status()
-            return resp.text
-        except requests.ConnectionError as e:
-            raise ConnectionError(f"خطا در اتصال به کدال: {e}")
-        except requests.Timeout:
-            raise ConnectionError("درخواست به سرور کدال طول کشید و قطع شد.")
-        except requests.RequestException as e:
-            raise ConnectionError(f"خطا در دریافت گزارش: {e}")
-    else:
-        raise ConnectionError(
-            "درخواست‌های شما بیش از حد مجاز است (429). "
-            "لطفاً چند دقیقه صبر کنید و دوباره تلاش کنید."
-        )
+    try:
+        return _codal_get(url, timeout).text
+    except requests.RequestException as exc:
+        raise ConnectionError(f"خطا در دریافت گزارش: {exc}") from exc
 
 
 def _try_extract_datasource_from_html(html: str, url: str) -> dict | None:
@@ -943,51 +942,6 @@ def _discover_primary_sheet_ids(page_html: str) -> list[int]:
     return primary_ids
 
 
-def _fetch_sheet_datasources(
-    sheet_urls: list[tuple[int, str]], timeout: int
-) -> tuple[list[dict], str | None]:
-    """Fetch Codal sheet variants concurrently while preserving sheet order."""
-    if not sheet_urls:
-        return [], None
-
-    def fetch_one(item):
-        sid, url = item
-        try:
-            html = _fetch_html(url, timeout)
-            return sid, _try_extract_datasource_from_html(html, url), html, None
-        except ConnectionError as exc:
-            return sid, None, None, exc
-
-    workers = min(
-        len(sheet_urls),
-        max(1, int(getattr(settings, "CODAL_SHEET_FETCH_WORKERS", 3))),
-    )
-    results = {}
-    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="codal-sheet") as pool:
-        futures = {pool.submit(fetch_one, item): item[0] for item in sheet_urls}
-        for future in as_completed(futures):
-            sid, datasource, html, error = future.result()
-            results[sid] = (datasource, html, error)
-
-    found_datasources = []
-    last_html = None
-    for sid in sorted(results):
-        datasource, html, error = results[sid]
-        if html is not None:
-            last_html = html
-        if error is not None:
-            logger.warning("Connection error for sheetId=%d: %s", sid, error)
-        elif datasource:
-            logger.info(
-                "✅ sheetId=%d: got datasource with %d sheet(s)",
-                sid,
-                len(datasource.get("sheets", [])),
-            )
-            found_datasources.append(datasource)
-        else:
-            logger.info("❌ sheetId=%d: no datasource", sid)
-
-    return found_datasources, last_html
 
 
 def _merge_datasources(datasources: list[dict]) -> dict:
@@ -1036,118 +990,27 @@ def _merge_datasources(datasources: list[dict]) -> dict:
 
 
 def extract_datasource(report_url: str) -> dict:
-    """
-    دریافت HTML صفحه گزارش کدال و استخراج var datasource = {...}
+    """Only request sheets listed by Codal, and never cache a partial report."""
+    url = report_url if report_url.startswith("http") else CODAL_BASE_URL + report_url
+    timeout = settings.CODAL_REQUEST_TIMEOUT
+    html = _fetch_html(url, timeout)
+    first = _try_extract_datasource_from_html(html, url)
+    params = parse_qs(urlsplit(url).query)
+    explicit = any(key.lower() == "sheetid" for key in params)
+    ids = [] if explicit else _discover_primary_sheet_ids(html)
+    if not ids:
+        if first and first.get("sheets"):
+            return first
+        raise ValueError("کدال دادهٔ قابل خواندن برای این گزارش برنگرداند. کمی بعد دوباره تلاش کنید.")
 
-    استراتژی (بر اساس تحلیل codalpy و ساختار واقعی کدال):
-    
-      1. اگر URL از نوع Decision.aspx باشد:
-         ⚠️ URL اصلی معمولاً صفحه «نظر حسابرس» است و datasource آن
-         مربوط به نظر حسابرس است، نه داده مالی.
-         → مستقیماً sheetIdهای 0 تا 5 را امتحان کن و همه datasourceها
-         را MERGE کن.
-      
-      2. برای سایر URLها:
-         → اول URL اصلی را امتحان کن
-         → اگر datasource پیدا نشد، sheetIdها را امتحان کن
-
-    Args:
-        report_url: لینک مستقیم گزارش
-
-    Returns:
-        dict: parsed datasource JSON (ادغام شده si چند sheetId)
-
-    Raises:
-        ConnectionError: خطا در اتصال
-        ValueError: datasource یافت نشد
-    """
-    full_url = report_url if report_url.startswith("http") else CODAL_BASE_URL + report_url
-    timeout = getattr(settings, "CODAL_REQUEST_TIMEOUT", 30)
-
-    is_decision_page = "Decision.aspx" in full_url
-
-    # ═══════════════════════════════════════════════════════════════════════
-    # Decision.aspx: مستقیماً sheetIdها را امتحان کن و MERGE کن
-    # ═══════════════════════════════════════════════════════════════════════
-    if is_decision_page:
-        logger.info(
-            "Decision.aspx detected. Discovering financial sheet IDs..."
-        )
-        # If the caller already selected a sheet, preserve that exact sheet.
-        # Otherwise fetch the base page once and read the real IDs from its
-        # ddlTable selector instead of guessing 0..5.
-        sheet_urls = _build_sheet_urls(full_url, max_sheet_id=5)
-        if len(sheet_urls) > 1:
-            try:
-                index_html = _fetch_html(full_url, timeout)
-            except ConnectionError as exc:
-                logger.warning("Could not load Codal sheet selector: %s", exc)
-                index_html = ""
-            discovered_ids = _discover_primary_sheet_ids(index_html)
-            if discovered_ids:
-                logger.info("Discovered primary Codal sheet IDs: %s", discovered_ids)
-                sheet_urls = _build_urls_for_sheet_ids(full_url, discovered_ids)
-            else:
-                logger.warning(
-                    "Codal sheet selector was unavailable; falling back to IDs 0..5"
-                )
-
-        found_datasources, last_html = _fetch_sheet_datasources(sheet_urls, timeout)
-
-        if found_datasources:
-            merged = _merge_datasources(found_datasources)
-            logger.info(
-                "✅ Total: merged %d datasources → %d sheets",
-                len(found_datasources), len(merged.get("sheets", [])),
-            )
-            return merged
-
-        # هیچ sheetIdای datasource نداشت
-        page_title_m = re.search(r'<title>(.*?)</title>', (last_html or ""), re.IGNORECASE)
-        page_title = page_title_m.group(1).strip() if page_title_m else ""
-        html_len = len(last_html) if last_html else 0
-
-        raise ValueError(
-            f"متغیر datasource در صفحه Decision.aspx یافت نشد."
-            f"\nتمام sheetIdهای 0 تا 5 امتحان شدند."
-            f"\n\nعنوان صفحه: {page_title}"
-            f"\nطول HTML: {html_len} کاراکتر"
-            f"\nURL: {full_url[:150]}"
-        )
-
-    # ═══════════════════════════════════════════════════════════════════════
-    # سایر صفحات: اول URL اصلی، بعد sheetId
-    # ═══════════════════════════════════════════════════════════════════════
-    logger.info("Non-Decision page. Trying original URL first: %s", full_url[:120])
-    try:
-        html = _fetch_html(full_url, timeout)
-    except ConnectionError:
-        raise
-
-    datasource = _try_extract_datasource_from_html(html, full_url)
-    if datasource:
-        return datasource
-
-    logger.info("No datasource on original URL. Trying sheetIds...")
-    sheet_urls = _build_sheet_urls(full_url, max_sheet_id=5)
-
-    found_datasources, fallback_html = _fetch_sheet_datasources(sheet_urls, timeout)
-    if fallback_html is not None:
-        html = fallback_html
-
-    if found_datasources:
-        return _merge_datasources(found_datasources)
-
-    # هیچ جا datasource پیدا نشد
-    page_title_m = re.search(r'<title>(.*?)</title>', html, re.IGNORECASE)
-    page_title = page_title_m.group(1).strip() if page_title_m else ""
-
-    raise ValueError(
-        f"متغیر datasource در صفحه یافت نشد."
-        f"\n\nعنوان صفحه: {page_title}"
-        f"\nطول HTML: {len(html)} کاراکتر"
-        f"\nURL: {full_url[:150]}"
-    )
+    sources = []
+    for sid, sheet_url in _build_urls_for_sheet_ids(url, list(dict.fromkeys(ids))):
+        page = _fetch_html(sheet_url, timeout)
+        data = _try_extract_datasource_from_html(page, sheet_url)
+        if not data or not data.get("sheets"):
+            raise ValueError(f"شیت {sid} از کدال دریافت نشد. گزارش ناقص نمایش داده نمی‌شود.")
+        sources.append(data)
+    return _merge_datasources(sources)
 
 
 def categorize_sheet(sheet: dict) -> str:
@@ -1914,7 +1777,13 @@ def get_financial_report(report_url: str) -> dict:
         if cached_result is not None:
             return cached_result
 
-        datasource = extract_datasource(report_url)
+        if cache.get(cache_key + ":failed"):
+            raise ValueError("دریافت این گزارش اخیراً ناموفق بود. کمی بعد دوباره تلاش کنید.")
+        try:
+            datasource = extract_datasource(report_url)
+        except (ValueError, ConnectionError):
+            cache.set(cache_key + ":failed", True, 60)
+            raise
         parsed = parse_financial_report(datasource)
         ratios = calculate_financial_ratios(parsed)
 
